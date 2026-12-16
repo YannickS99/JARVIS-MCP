@@ -36,6 +36,8 @@ public final class StubHomeAssistant implements AutoCloseable {
     private volatile String templateBody = "[[],[]]";
     /** Antwort auf das Lichtzustands-Template - erkannt am Wort "states.light" im Request. */
     private volatile String lightsBody = "[]";
+    /** Antwort auf das Template von list_lights - erkannt an "color_modes" im Request. */
+    private volatile String lightListBody = "[]";
     /** Antwort auf das Label-Template - erkannt an "label_entities" im Request. */
     private volatile String labelsBody = "[]";
     private volatile int labelsStatus = 200;
@@ -117,7 +119,23 @@ public final class StubHomeAssistant implements AutoCloseable {
             respond(exchange, labelsStatus, labelsStatus == 200 ? labelsBody : "template error");
             return;
         }
+        if (requested.contains("color_modes")) {
+            respond(exchange, 200, lightListBody);
+            return;
+        }
         respond(exchange, 200, requested.contains("states.light") ? lightsBody : templateBody);
+    }
+
+    /** Lichter, die das Template von list_lights liefern soll - Eintraege aus {@link #panelLight}. */
+    public void lightList(String... entries) {
+        this.lightListBody = "[" + String.join(",", entries) + "]";
+    }
+
+    /** Ein Eintrag des list_lights-Templates; {@code colorModes} als JSON-Liste, z. B. {@code ["onoff"]}. */
+    public static String panelLight(String entityId, String name, String state, String areaName,
+            String colorModes) {
+        return "{\"entity_id\":\"%s\",\"name\":\"%s\",\"state\":\"%s\",\"area_name\":\"%s\",\"color_modes\":%s}"
+                .formatted(entityId, name, state, areaName, colorModes);
     }
 
     /** Lichter, die das Zustands-Template liefern soll - Zeilen aus {@link #light}. */

@@ -159,6 +159,16 @@ public class HomeAssistantEntityIndex {
         }
 
         EntityLookup lookup(String name, List<String> domainPrefixes) {
+            // Eine Kennung wie "light.stehlampe" ist eindeutig, auch wenn zwei Lichter gleich
+            // heissen - so schaltet der Lichtbereich eines Satelliten genau die angetippte Kachel
+            // (Werkzeug list_lights liefert die Kennungen).
+            if (name.indexOf('.') > 0) {
+                for (HomeAssistantEntity entity : all) {
+                    if (entity.entityId().equals(name) && inDomains(entity, domainPrefixes)) {
+                        return new EntityLookup.Found(entity);
+                    }
+                }
+            }
             for (String variant : NameNormalizer.variants(name)) {
                 HomeAssistantEntity hit = byKey.get(variant);
                 if (hit != null && inDomains(hit, domainPrefixes)) {

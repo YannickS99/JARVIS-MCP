@@ -38,6 +38,25 @@ public class HomeAssistantClient {
 
     private static final int LIGHT_STATE_COLUMNS = 5;
 
+    /**
+     * Liefert je Licht ein Objekt mit Kennung, Name, Zustand, Bereich und Farbmodi - fuer die
+     * Licht-Kacheln eines Satelliten (Werkzeug {@code list_lights}).
+     *
+     * <p>Ein eigenes Template statt einer weiteren Spalte im Zustands-Template: Die Farbmodi sind
+     * eine Liste, und die Status-Werkzeuge brauchen sie nicht. {@code | default([], true)} faengt
+     * Lichter ab, die das Attribut nicht melden (etwa {@code unavailable}).
+     */
+    private static final String LIGHTS_TEMPLATE = """
+            {%- set found = namespace(rows=[]) -%}
+            {%- for light in states.light -%}
+            {%- set found.rows = found.rows
+                + [{"entity_id": light.entity_id, "name": light.name, "state": light.state,
+                    "area_name": area_name(light.entity_id) or '',
+                    "color_modes": light.attributes.supported_color_modes | default([], true) | list}] -%}
+            {%- endfor -%}
+            {{ found.rows | to_json }}
+            """;
+
     private final RestClient restClient;
     private final ObjectMapper jsonMapper;
 
@@ -105,6 +124,42 @@ public class HomeAssistantClient {
      */
     public List<HomeAssistantLightStatus> lightStates() {
         return parseLightStates(renderTemplate(LIGHT_STATES_TEMPLATE));
+    }
+
+    /**
+     * Liest alle Lichter samt Bereich und Farbmodi, frisch bei jedem Aufruf.
+     *
+     * <p>Ein paar hundert Byte je Licht ueber die Template-Engine, wie {@link #lightStates()} -
+     * deshalb vertraegt es auch das Nachfragen alle paar Sekunden, solange auf einem Satelliten
+     * der Lichtbereich offen ist (Anforderungskatalog JARVIS-Satellite-Display, FA-76).
+     */
+    public List<HomeAssistantLight> lights() {
+        String rendered = renderTemplate(LIGHTS_TEMPLATE);
+        try {
+            List<LightRow> rows = jsonMapper.readValue(rendered, new TypeReference<List<LightRow>>() { });
+            List<HomeAssistantLight> lights = new ArrayList<>(rows.size());
+            for (LightRow row : rows) {
+                if (row.entity_id() == null || row.entity_id().isBlank()) {
+                    throw new HomeAssistantException("Unerwartete Antwort auf /api/template: " + rendered.strip());
+                }
+                lights.add(new HomeAssistantLight(row.entity_id(),
+                        row.name() == null || row.name().isBlank() ? row.entity_id() : row.name(),
+                        row.state() == null ? "unknown" : row.state(),
+                        row.area_name() == null ? "" : row.area_name(),
+                        row.color_modes()));
+            }
+            return lights;
+        } catch (HomeAssistantException ex) {
+            throw ex;
+        } catch (RuntimeException ex) {
+            throw new HomeAssistantException(
+                    "Unerwartete Antwort auf /api/template: " + rendered.strip(), ex);
+        }
+    }
+
+    /** Eine Zeile aus {@link #LIGHTS_TEMPLATE}; die Feldnamen sind die aus dem Template. */
+    private record LightRow(String entity_id, String name, String state, String area_name,
+            List<String> color_modes) {
     }
 
     /**

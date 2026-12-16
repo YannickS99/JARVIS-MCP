@@ -122,6 +122,12 @@ public class HomeAssistantConfiguration {
         return new HomeAssistantTools(client, index, areas);
     }
 
+    /** Nur fuer Clients wie den Lichtbereich eines Satelliten - das Sprachmodell sieht es nicht. */
+    @Bean
+    LightPanelTools lightPanelTools(HomeAssistantClient client, ObjectMapper jsonMapper) {
+        return new LightPanelTools(client, jsonMapper);
+    }
+
     @Bean
     HomeAssistantResources homeAssistantResources(HomeAssistantEntityIndex index, AreaResolver areas,
             RefreshingCache<IdempotentEntities> idempotent, ObjectMapper jsonMapper) {

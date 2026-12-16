@@ -70,6 +70,9 @@ class ObsidianToolModesIntegrationTest {
             Object modes = tool.meta() == null ? null : tool.meta().get(WorkModeOnly.MODES_KEY);
             if (vaultTools.contains(name)) {
                 assertThat(modes).as(name).isEqualTo(List.of("work"));
+            } else if (name.equals("list_lights")) {
+                // Nur fuer Clients - in keinem Modus fuer das Modell (ClientsOnly).
+                assertThat(modes).as(name).isEqualTo(List.of());
             } else {
                 assertThat(modes).as(name).isNull();
             }
