@@ -1,5 +1,6 @@
 package io.github.yannicks99.jarvis_mcp.tools.obsidian;
 
+import io.github.yannicks99.jarvis_mcp.common.ClientsOnly;
 import java.util.List;
 import java.util.Map;
 import org.springframework.ai.mcp.annotation.context.MetaProvider;
@@ -20,7 +21,7 @@ import org.springframework.ai.mcp.annotation.context.MetaProvider;
 public class WorkModeOnly implements MetaProvider {
 
     /** Der Schluessel, den der AIService liest ({@code tools.mcp_provider.MODES_META_KEY}). */
-    public static final String MODES_KEY = "jarvis/modes";
+    public static final String MODES_KEY = ClientsOnly.MODES_KEY;
 
     @Override
     public Map<String, Object> getMeta() {

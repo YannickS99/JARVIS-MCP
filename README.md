@@ -25,6 +25,7 @@ LLM → MCP-Werkzeug set_application_power  → JARVIS-MCP → Monitoring-Tool-R
 | `run_ha_routine` | `routine` | Löst eine Home-Assistant-Szene oder ein -Skript aus |
 | `get_lights_status` | `area` (optional) | Sagt, welche Lichter gerade an sind — im ganzen Haus oder in einem Bereich |
 | `get_light_status` | `light` | Sagt, ob ein einzelnes Licht an oder aus ist |
+| `list_lights` | – | **Nur für Clients:** alle Lichter als JSON für die Kacheln eines Satelliten mit Display (siehe unten) |
 
 ### Monitoring Tool — Anwendungen auf dem Server
 
@@ -141,6 +142,37 @@ Entität herausgibt und die Antwort dabei ein paar hundert Byte groß ist statt 
 Kilobyte von `/api/states`. Ein Licht, das Home Assistant als `unavailable` meldet, wird eigens
 genannt statt stillschweigend als „aus" gezählt.
 
+### Lichtbereich eines Satelliten mit Display — `list_lights`
+
+Gegenstück zu Phase 2 des Anforderungskatalogs **JARVIS-Satellite-Display** (FA-72 bis FA-76). Der
+Satellit zeigt je Licht eine Kachel; die Liste holt der JARVIS-AIService hier, geschaltet wird
+über das bestehende `set_light_power`. Der Satellit hält keinen Home-Assistant-Token, und der
+AIService kennt Home Assistant nicht — die Logik bleibt in diesem Modul.
+
+```json
+{"lights": [
+  {"id": "light.stehlampe", "name": "Stehlampe", "area": "Wohnzimmer",
+   "features": ["onoff", "brightness"], "state": "on"},
+  {"id": "light.kette", "name": "Lichterkette", "area": null, "features": ["onoff"], "state": "unavailable"}
+]}
+```
+
+- **Frisch bei jedem Aufruf**, über die Template-Engine wie die Status-Werkzeuge — ein paar
+  hundert Byte je Licht. Der AIService fragt alle paar Sekunden nach, solange auf einem Satelliten
+  der Lichtbereich offen ist; Push gibt es (noch) nicht.
+- **`features`** kommen aus `supported_color_modes`: `onoff` immer, dazu `brightness` (jeder
+  Farbmodus außer `onoff`), `color_temp` und `color` (`hs`, `xy`, `rgb`, `rgbw`, `rgbww`).
+  Geschaltet wird in v1 nur an und aus; die Fähigkeiten stehen schon hier, damit der Satellit
+  später die passende Kachel wählen kann.
+- **`state`** ist der Rohzustand aus Home Assistant — `unavailable`/`unknown` heißen auch so.
+- **Nie für das Sprachmodell:** Das Werkzeug trägt in `_meta` `"jarvis/modes": []`
+  (`common/ClientsOnly.java`). Eine leere Liste heißt für den AIService „in keinem Modus" — das
+  Modell sieht es nicht, der semantische Cache auch nicht, kein Platz in den Werkzeug-Schemas.
+  Der AIService ruft es trotzdem direkt auf.
+- **`set_light_power` versteht auch die Kennung** (`light: "light.stehlampe"`). Damit schaltet eine
+  Kachel genau ihr Licht, auch wenn zwei Lichter gleich heißen („Decke" in Küche und Flur) — per
+  Name wäre das mehrdeutig. Die Kennung gilt nur in der Domain des Werkzeugs.
+
 Neue „Protokolle" entstehen rein in Home Assistant: Wer dort eine Szene oder ein Skript anlegt,
 kann es sofort über `run_ha_routine` ansprechen — an JARVIS-MCP ist dafür nichts zu ändern. Tut
 eine Routine bei jedem Auslösen garantiert dasselbe (etwa „Gute Nacht", anders als ein
@@ -174,6 +206,7 @@ entscheidet, woher dann die Antwort kommt:
 | `run_ha_routine` | `false` | `false` | ja | Ergebnistext des Werkzeugs — Vorlage nur mit Label (s. u.) |
 | `create_note`, `append_note`, `replace_section`, `replace_text` | `false` | `false` | (wird nie gelernt) | — |
 | `get_lights_status`, `get_light_status`, `get_applications_status` | `true` | — | nein | — |
+| `list_lights` (nur für Clients) | `true` | — | nein | — |
 | `read_note`, `list_notes`, `search_notes` | `true` | — | nein | — |
 
 `run_ha_routine` ist bewusst nicht idempotent: Szenen und Skripte werden in Home Assistant frei

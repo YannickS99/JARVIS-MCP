@@ -99,6 +99,24 @@ class HomeAssistantEntityIndexTest {
     }
 
     @Test
+    @DisplayName("eine Kennung findet genau ihr Licht, auch wenn zwei Lichter gleich heissen")
+    void findsByEntityId() {
+        homeAssistant.statesBody(StubHomeAssistant.states(
+                StubHomeAssistant.entity("light.kueche_decke", "Decke"),
+                StubHomeAssistant.entity("light.flur_decke", "Decke")));
+        HomeAssistantEntityIndex index = index(Duration.ofMinutes(5), Duration.ofSeconds(5));
+
+        assertThat(index.find("light.kueche_decke", LIGHTS))
+                .isEqualTo(new EntityLookup.Found(
+                        new HomeAssistantEntity("light.kueche_decke", "Decke", "decke")));
+        assertThat(index.find("light.flur_decke", LIGHTS))
+                .extracting(lookup -> ((EntityLookup.Found) lookup).entity().entityId())
+                .isEqualTo("light.flur_decke");
+        // Die Kennung gilt nur in den gefragten Domains - ein Skript schaltet kein Licht.
+        assertThat(index.find("script.gute_nacht", LIGHTS)).isInstanceOf(EntityLookup.NotFound.class);
+    }
+
+    @Test
     @DisplayName("Fehlgriff nennt die verfuegbaren Namen")
     void listsAvailableOnMiss() {
         HomeAssistantEntityIndex index = index(Duration.ofMinutes(5), Duration.ofSeconds(5));

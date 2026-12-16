@@ -66,6 +66,10 @@ class McpServerIntegrationTest {
                 StubHomeAssistant.light("light.stehlampe", "Stehlampe", "on", "wohnzimmer", "Wohnzimmer"),
                 StubHomeAssistant.light("light.buero_decke", "Bürolicht", "off",
                         "arbeitszimmer", "Arbeitszimmer"));
+        homeAssistant.lightList(
+                StubHomeAssistant.panelLight("light.stehlampe", "Stehlampe", "on", "Wohnzimmer",
+                        "[\"brightness\"]"),
+                StubHomeAssistant.panelLight("light.buero_decke", "Bürolicht", "off", "", "[\"onoff\"]"));
     }
 
     @BeforeAll
@@ -140,7 +144,7 @@ class McpServerIntegrationTest {
 
         assertThat(tools).extracting(McpSchema.Tool::name)
                 .containsExactlyInAnyOrder("set_area_lights_power", "set_all_lights_power", "set_light_power",
-                        "run_ha_routine", "get_lights_status", "get_light_status",
+                        "run_ha_routine", "get_lights_status", "get_light_status", "list_lights",
                         "get_applications_status", "set_application_power");
 
         // Nur die Schaltrichtung - "alle" steckt im Werkzeug, nicht in einem erfundenen Bereich.
@@ -402,6 +406,50 @@ class McpServerIntegrationTest {
             assertThat(serviceCall.service()).isEqualTo("turn_on");
             assertThat(serviceCall.body()).contains("\"entity_id\":\"light.buero_decke\"");
         });
+    }
+
+    @Test
+    @DisplayName("ein Licht laesst sich auch ueber die Kennung aus list_lights schalten")
+    void switchesLightByEntityId() {
+        client = connect("geheim");
+
+        McpSchema.CallToolResult result = call("set_light_power",
+                Map.of("light", "light.buero_decke", "power", "off"));
+
+        assertThat(text(result)).contains("Bürolicht").contains("ausgeschaltet");
+        assertThat(homeAssistant.calls()).singleElement().satisfies(serviceCall -> {
+            assertThat(serviceCall.service()).isEqualTo("turn_off");
+            assertThat(serviceCall.body()).contains("\"entity_id\":\"light.buero_decke\"");
+        });
+    }
+
+    @Test
+    @DisplayName("list_lights liefert die Lichter als JSON fuer die Kacheln eines Satelliten")
+    void listsLightsForPanels() {
+        client = connect("geheim");
+
+        McpSchema.CallToolResult result = call("list_lights", Map.of());
+
+        assertThat(result.isError()).isFalse();
+        assertThat(text(result)).isEqualTo("""
+                {"lights":[\
+                {"id":"light.buero_decke","name":"Bürolicht","area":null,"features":["onoff"],"state":"off"},\
+                {"id":"light.stehlampe","name":"Stehlampe","area":"Wohnzimmer",\
+                "features":["onoff","brightness"],"state":"on"}]}""");
+        assertThat(homeAssistant.calls()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("list_lights ist nur fuer Clients: der AIService bietet es in keinem Modus dem Modell an")
+    void listLightsIsHiddenFromTheModel() {
+        client = connect("geheim");
+        McpSchema.Tool tool = client.listTools().tools().stream()
+                .filter(candidate -> candidate.name().equals("list_lights"))
+                .findFirst().orElseThrow();
+
+        assertThat(tool.meta()).containsEntry("jarvis/modes", List.of());
+        assertThat(tool.annotations().readOnlyHint()).isTrue();
+        assertThat(tool.inputSchema()).extracting("properties", InstanceOfAssertFactories.MAP).isEmpty();
     }
 
     @Test
